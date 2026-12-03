@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Analyse de sentiment | Azure AI Language</title>
+    <style>
+        :root {
+            --bg1: #e0ecff; --bg2: #f6e9ff;
+            --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+            --border: #e5e7eb; --accent: #2563eb; --accent-dark: #1d4ed8;
+            --pos: #16a34a; --neu: #6b7280; --neg: #dc2626;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg1: #0f172a; --bg2: #1e1b4b;
+                --card: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
+                --border: #334155; --accent: #3b82f6; --accent-dark: #2563eb;
+            }
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: flex;
+            align-items: center; justify-content: center; padding: 24px;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            color: var(--text);
+            background: linear-gradient(135deg, var(--bg1), var(--bg2));
+        }
+        .card {
+            width: 100%; max-width: 640px; background: var(--card);
+            border: 1px solid var(--border); border-radius: 20px;
+            padding: 32px; box-shadow: 0 20px 50px rgba(0,0,0,.12);
+        }
+        .tag {
+            display: inline-block; font-size: 12px; font-weight: 600;
+            color: var(--accent); background: rgba(37,99,235,.12);
+            padding: 4px 10px; border-radius: 999px;
+        }
+        h1 { margin: 12px 0 4px; font-size: 28px; }
+        .subtitle { margin: 0 0 24px; color: var(--muted); }
+        textarea {
+            width: 100%; height: 120px; resize: vertical; padding: 14px;
+            font: inherit; color: var(--text); background: transparent;
+            border: 1.5px solid var(--border); border-radius: 12px; outline: none;
+        }
+        textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,.25); }
+        .row { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+        .counter { margin-left: auto; font-size: 13px; color: var(--muted); }
+        select {
+            padding: 10px 12px; font: inherit; color: var(--text);
+            background: var(--card); border: 1.5px solid var(--border); border-radius: 10px;
+        }
+        button.primary {
+            flex: 1; min-width: 140px; padding: 12px 18px; font: inherit; font-weight: 600;
+            color: #fff; background: var(--accent); border: 0; border-radius: 10px;
+            cursor: pointer; transition: background .2s, transform .1s;
+        }
+        button.primary:hover { background: var(--accent-dark); }
+        button.primary:active { transform: scale(.98); }
+        button.primary:disabled { opacity: .6; cursor: wait; }
+        .examples { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .examples span { font-size: 13px; color: var(--muted); }
+        .chip {
+            font: inherit; font-size: 13px; color: var(--text); background: transparent;
+            border: 1px solid var(--border); border-radius: 999px; padding: 5px 12px; cursor: pointer;
+        }
+        .chip:hover { border-color: var(--accent); color: var(--accent); }
+        #result { margin-top: 24px; display: none; }
+        .verdict { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+        .emoji { font-size: 40px; }
+        .badge { font-size: 20px; font-weight: 700; }
+        .metric { margin-bottom: 12px; }
+        .metric-head { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 5px; }
+        .bar { height: 10px; background: var(--border); border-radius: 999px; overflow: hidden; }
+        .fill { height: 100%; width: 0; border-radius: 999px; transition: width .6s ease; }
+        #fill-pos { background: var(--pos); }
+        #fill-neu { background: var(--neu); }
+        #fill-neg { background: var(--neg); }
+        #error { margin-top: 16px; color: var(--neg); font-size: 14px; display: none; }
+        footer { margin-top: 24px; font-size: 12px; color: var(--muted); text-align: center; }
+    </style>
+</head>
+<body>
+<main class="card">
+    <span class="tag">Azure AI Language</span>
+    <h1>Analyse de sentiment</h1>
+    <p class="subtitle">Écris un texte et l'IA détecte s'il est positif, neutre ou négatif.</p>
+
+    <textarea id="text" maxlength="500" placeholder="Écris ton texte ici..."></textarea>
+
+    <div class="row">
+        <select id="lang">
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+        </select>
+        <button id="btn" class="primary" onclick="analyze()">Analyser</button>
+        <span class="counter" id="counter">0 / 500</span>
+    </div>
+
+    <div class="examples">
+        <span>Exemples :</span>
+        <button class="chip" onclick="fillExample('Ce cours est très intéressant', 'fr')">😀 Positif</button>
+        <button class="chip" onclick="fillExample('Ce service est nul et très lent', 'fr')">😠 Négatif</button>
+        <button class="chip" onclick="fillExample('The meeting is at 3 pm tomorrow', 'en')">😐 Neutre</button>
+    </div>
+
+    <div id="error"></div>
+
+    <section id="result">
+        <div class="verdict">
+            <div class="emoji" id="emoji"></div>
+            <div class="badge" id="verdict"></div>
+        </div>
+        <div class="metric">
+            <div class="metric-head"><span>Positif</span><span id="val-pos"></span></div>
+            <div class="bar"><div class="fill" id="fill-pos"></div></div>
+        </div>
+        <div class="metric">
+            <div class="metric-head"><span>Neutre</span><span id="val-neu"></span></div>
+            <div class="bar"><div class="fill" id="fill-neu"></div></div>
+        </div>
+        <div class="metric">
+            <div class="metric-head"><span>Négatif</span><span id="val-neg"></span></div>
+            <div class="bar"><div class="fill" id="fill-neg"></div></div>
+        </div>
+    </section>
+
+    <footer>Application Java (Spring Boot) · Azure SDK · Master BDSI</footer>
+</main>
+
+<script>
+    const textEl = document.getElementById("text");
+    const langEl = document.getElementById("lang");
+    const btn = document.getElementById("btn");
+    const errorEl = document.getElementById("error");
+    const resultEl = document.getElementById("result");
+
+    textEl.addEventListener("input", () => {
+        document.getElementById("counter").textContent = textEl.value.length + " / 500";
+    });
+
+    function fillExample(text, lang) {
+        textEl.value = text;
+        langEl.value = lang;
+        textEl.dispatchEvent(new Event("input"));
+        analyze();
+    }
+
+    function setMetric(id, value) {
+        const pct = Math.round(value * 100);
+        document.getElementById("val-" + id).textContent = pct + " %";
+        document.getElementById("fill-" + id).style.width = pct + "%";
+    }
+
+    async function analyze() {
+        const text = textEl.value.trim();
+        errorEl.style.display = "none";
+        if (!text) {
+            errorEl.textContent = "Écris d'abord un texte.";
+            errorEl.style.display = "block";
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = "Analyse en cours...";
+        try {
+            const url = "/api/sentiment?text=" + encodeURIComponent(text) + "&lang=" + langEl.value;
+            const response = await fetch(url);
+            if (!response.ok) throw new Error("Erreur serveur (" + response.status + ")");
+            const data = await response.json();
+
+            const labels = {
+                positive: ["😀", "Positif"],
+                negative: ["😠", "Négatif"],
+                neutral:  ["😐", "Neutre"],
+                mixed:    ["🤔", "Mixte"]
+            };
+            const [emoji, label] = labels[data.sentiment] || ["❓", data.sentiment];
+            document.getElementById("emoji").textContent = emoji;
+            document.getElementById("verdict").textContent = label;
+            setMetric("pos", data.positive);
+            setMetric("neu", data.neutral);
+            setMetric("neg", data.negative);
+            resultEl.style.display = "block";
+        } catch (e) {
+            errorEl.textContent = e.message;
+            errorEl.style.display = "block";
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Analyser";
+        }
+    }
+</script>
+</body>
+</html>
